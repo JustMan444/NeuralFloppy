@@ -1,6 +1,8 @@
 package com.justman444.neuralfloppy.tool;
 
+import com.justman444.neuralfloppy.command.EmbedCommandHandler;
 import com.justman444.neuralfloppy.command.HelpCommandHandler;
+import com.justman444.neuralfloppy.command.TestCommandHandler;
 import com.justman444.neuralfloppy.engine.AskEngine;
 import com.justman444.neuralfloppy.HelloModule;
 import com.justman444.neuralfloppy.config.ConfigManager;
@@ -35,14 +37,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.*;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-import lombok.Data;
-import lombok.Getter;
 
 import java.net.URLEncoder;
 
 import static com.justman444.neuralfloppy.controller.WebServer.startWebServer;
 
-@Data
 public class NeuralFloppyTool2_0_DT_snapchot2 implements NeuralFloppyCore {
     private static final String PERSONA_FILE = "persona.txt";
     private static final String NDJSON_FILE = "chat.ndjson";
@@ -912,10 +911,8 @@ public class NeuralFloppyTool2_0_DT_snapchot2 implements NeuralFloppyCore {
                     }
                 }
             }
-            case ":asktest" -> {}
-            case ":test" -> {
-                return;
-            }
+            case ":asktest" -> TestCommandHandler.askTestExecute(parts);
+            case ":test" -> TestCommandHandler.testExecute(parts);
             case ":search" -> {
                 if (parts.length < 3 || !parts[1].equalsIgnoreCase("engine")) {
                     System.out.println("Используй: :search engine classic|vec|hybrid|manual");
@@ -1336,115 +1333,7 @@ public class NeuralFloppyTool2_0_DT_snapchot2 implements NeuralFloppyCore {
                 webSearchEnabled = parts[1].equalsIgnoreCase("on");
                 System.out.println("Поиск в интернете " + (webSearchEnabled ? "включён" : "выключен"));
             }
-            case ":embed" -> {
-                if (parts.length < 2) {
-                    System.out.println("Используй: :embed build|on|off|auto <N>|status");
-                    return;
-                }
-                switch (parts[1]) {
-                    case "build" -> {
-                        if (embedBuildInProgress) {
-                            System.out.println("Эмбеддинги уже строятся. Ожидайте.");
-                            return;
-                        }
-                        String column = parts.length > 2 ? parts[2] : null;
-                        embedBuildInProgress = true;
-                        Thread bg = new Thread(() -> {
-                            try {
-                                if (column != null) {
-                                    System.out.println("[EMBED] Строю эмбеддинги для колонки '" + column + "'...");
-                                    NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.buildForColumn(column);
-                                } else {
-                                    System.out.println("[EMBED] Строю эмбеддинги для глобальной памяти...");
-                                    NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.build();
-                                }
-                            } catch (Exception e) {
-                                System.out.println("[EMBED] Ошибка: " + e.getMessage());
-                            } finally {
-                                embedBuildInProgress = false;
-                            }
-                        });
-                        bg.setDaemon(true);
-                        bg.start();
-                        System.out.println("Эмбеддинги строятся в фоне.");
-                    }
-
-                    case "model" -> {
-                        if (parts.length < 3) {
-                            System.out.println("Укажи модель. Например: :embed model nomic-embed-text");
-                            System.out.println("Используй: :embed model <имя> [raw]");
-                            System.out.println("  :embed model nomic-embed-text      - nomic-embed-text-16k");
-                            System.out.println("  :embed model nomic-embed-text raw  - nomic-embed-text (без -16k)");
-                            return;
-                        }
-                        String newModel = parts[2];
-                        boolean useRaw = parts.length > 3 && parts[3].equalsIgnoreCase("raw");
-                        if (!useRaw && !newModel.endsWith("-16k")) {
-                            newModel = NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.getFullEmbedModelName(newModel);
-                        }
-                        boolean hasModel = false;
-                        try {
-                            HttpClient client = HttpClient.newHttpClient();
-                            HttpRequest req = HttpRequest.newBuilder()
-                                    .uri(URI.create("http://localhost:11434/api/tags"))
-                                    .timeout(Duration.ofSeconds(5))
-                                    .GET()
-                                    .build();
-                            HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
-                            JsonObject json = GSON.fromJson(resp.body(), JsonObject.class);
-                            if (json.has("models")) {
-                                JsonArray models = json.getAsJsonArray("models");
-                                for (JsonElement m : models) {
-                                    String name = m.getAsJsonObject().get("name").getAsString();
-                                    if (name.startsWith(newModel)) { hasModel = true; break; }
-                                }
-                            }
-                        } catch (Exception e) {
-                            System.out.println("Не удалось проверить модель: " + e.getMessage());
-                            return;
-                        }
-
-                        if (!hasModel) {
-                            System.out.println("Модель " + newModel + " не скачана. Скачиваю...");
-                            try {
-                                ProcessBuilder pb = new ProcessBuilder("ollama", "pull", newModel);
-                                pb.inheritIO();
-                                Process p = pb.start();
-                                p.waitFor();
-                            } catch (Exception e) {
-                                System.out.println("Ошибка скачивания: " + e.getMessage());
-                                return;
-                            }
-                        }
-
-                        NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.EMBED_MODEL = newModel;
-                        System.out.println("Эмбеддинг-модель сменена на " + newModel + ". Перестрой индекс: :embed build");
-                    }
-                    case "on" -> {
-                        embedEnabled = true;
-                        System.out.println("Эмбеддинги включены.");
-                    }
-                    case "off" -> {
-                        embedEnabled = false;
-                        System.out.println("Эмбеддинги выключены.");
-                    }
-                    case "auto" -> {
-                        if (parts.length < 3) {
-                            System.out.println("Укажи число сообщений. Например: :embed auto 10");
-                            return;
-                        }
-                        embedAutoThreshold = Integer.parseInt(parts[2]);
-                        embedNewCount = 0;
-                        System.out.println("Авто-перестроение каждые " + embedAutoThreshold + " новых сообщений.");
-                    }
-                    case "status" -> {
-                        System.out.println("Эмбеддинги: " + (embedEnabled ? "вкл" : "выкл"));
-                        System.out.println("Векторов в памяти: " + NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.vectors.size());
-                        System.out.println("Авто-перестроение: " + (embedAutoThreshold > 0 ? "каждые " + embedAutoThreshold + " сообщ." : "выкл"));
-                    }
-                    default -> System.out.println("Неизвестная подкоманда :embed");
-                }
-            }
+            case ":embed" -> EmbedCommandHandler.executeEmbed(parts);
 
             case ":model" -> {
                 if (parts.length < 2) {
@@ -2248,13 +2137,36 @@ public class NeuralFloppyTool2_0_DT_snapchot2 implements NeuralFloppyCore {
         return ModuleLoader.listNames();
     }
     public static class EmbeddingEngine {
-        @Getter
         static List<double[]> vectors = new ArrayList<>();
         static List<String> texts = new ArrayList<>();
         static String EMBED_MODEL = "nomic-embed-text"; // по умолчанию
 
+        public static List<double[]> getVectors() {
+            return vectors;
+        }
+
+        public static void setVectors(List<double[]> vectors) {
+            EmbeddingEngine.vectors = vectors;
+        }
+
+        public static List<String> getTexts() {
+            return texts;
+        }
+
+        public static void setTexts(List<String> texts) {
+            EmbeddingEngine.texts = texts;
+        }
+
+        public static String getEmbedModel() {
+            return EMBED_MODEL;
+        }
+
+        public static void setEmbedModel(String embedModel) {
+            EMBED_MODEL = embedModel;
+        }
+
         // Метод для получения имени модели с учётом суффикса -16k
-        static String getFullEmbedModelName(String baseModel) {
+        public static String getFullEmbedModelName(String baseModel) {
             return baseModel + "-16k";
         }
         static final Path EMBED_FILE = Path.of("data/embeddings.json");
@@ -2265,7 +2177,7 @@ public class NeuralFloppyTool2_0_DT_snapchot2 implements NeuralFloppyCore {
             }
             return 768; // nomic и все остальные
         }
-        static void buildForColumn(String column) throws Exception {
+        public static void buildForColumn(String column) throws Exception {
             String fileName = "chat_" + column + ".ndjson";
             Path path = Path.of(fileName);
             if (!Files.exists(path)) {
@@ -2313,7 +2225,7 @@ public class NeuralFloppyTool2_0_DT_snapchot2 implements NeuralFloppyCore {
             System.out.println("[EMBED] Построено " + i + " эмбеддингов для колонки '" + column + "'. Пропущено: " + skipped);
         }
 
-        static void build() throws Exception {
+        public static void build() throws Exception {
             vectors.clear();
             texts.clear();
 
@@ -2653,4 +2565,60 @@ public void saveToColumn(String column, String data, String format) {
             System.err.println("[CORE] Ошибка clearColumn: " + e.getMessage());
         }
     }
+    public static int getNumCtx(){return numCtx;}
+    public static void setNumCtx(int numCtx){NeuralFloppyTool2_0_DT_snapchot2.numCtx=numCtx;}
+    public static String getSearchEngine(){return searchEngine;}
+    public static void setSearchEngine(String searchEngine){NeuralFloppyTool2_0_DT_snapchot2.searchEngine = searchEngine;}
+    public static int getWarm_tokens(){return warm_tokens;}
+    public static void setWarm_tokens(int warm_tokens){NeuralFloppyTool2_0_DT_snapchot2.warm_tokens = warm_tokens;}
+    public static ModuleContext getModuleContext(){return moduleContext;}
+    public static void setModuleContext(ModuleContext moduleContext){NeuralFloppyTool2_0_DT_snapchot2.moduleContext = moduleContext;}
+    public static int getMemoryAutoThreshold(){return memoryAutoThreshold;}
+    public static void setMemoryAutoThreshold(int memoryAutoThreshold){NeuralFloppyTool2_0_DT_snapchot2.memoryAutoThreshold = memoryAutoThreshold;}
+    public static int getMemoryNewCount(){return memoryNewCount;}
+    public static void setMemoryNewCount(int memoryNewCount){NeuralFloppyTool2_0_DT_snapchot2.memoryNewCount = memoryNewCount;}
+    public static int getPersonaNewCount(){return personaNewCount;}
+    public static void setPersonaNewCount(int personaNewCount){NeuralFloppyTool2_0_DT_snapchot2.personaNewCount = personaNewCount;}
+    public static int getPersonaAutoThreshold(){return personaAutoThreshold;}
+    public static void setPersonaAutoThreshold(int personaAutoThreshold){NeuralFloppyTool2_0_DT_snapchot2.personaAutoThreshold = personaAutoThreshold;}
+    public static boolean isEmbedBuildInProgress(){return embedBuildInProgress;}
+    public static void setEmbedBuildInProgress(boolean embedBuildInProgress){NeuralFloppyTool2_0_DT_snapchot2.embedBuildInProgress = embedBuildInProgress;}
+    public static int getEmbedNewCount(){return embedNewCount;}
+    public static void setEmbedNewCount(int embedNewCount){NeuralFloppyTool2_0_DT_snapchot2.embedNewCount = embedNewCount;}
+    public static boolean isEmbedEnabled(){return embedEnabled;}
+    public static void setEmbedEnabled(boolean embedEnabled){NeuralFloppyTool2_0_DT_snapchot2.embedEnabled = embedEnabled;}
+    public static int getEmbedAutoThreshold(){return embedAutoThreshold;}
+    public static void setEmbedAutoThreshold(int embedAutoThreshold){NeuralFloppyTool2_0_DT_snapchot2.embedAutoThreshold = embedAutoThreshold;}
+    public static boolean isWebSearchEnabled(){return webSearchEnabled;}
+    public static void setWebSearchEnabled(boolean webSearchEnabled){NeuralFloppyTool2_0_DT_snapchot2.webSearchEnabled = webSearchEnabled;}
+    public static boolean isThinkingEnabled(){return thinkingEnabled;}
+    public static void setThinkingEnabled(boolean thinkingEnabled){NeuralFloppyTool2_0_DT_snapchot2.thinkingEnabled = thinkingEnabled;}
+    public static boolean isDynamicContext(){return dynamicContext;}
+    public static void setDynamicContext(boolean dynamicContext){NeuralFloppyTool2_0_DT_snapchot2.dynamicContext = dynamicContext;}
+    public static int getContextSize(){return contextSize;}
+    public static void setContextSize(int contextSize){NeuralFloppyTool2_0_DT_snapchot2.contextSize = contextSize;}
+    public static boolean isCompressEnabled(){return compressEnabled;}
+    public static void setCompressEnabled(boolean compressEnabled){NeuralFloppyTool2_0_DT_snapchot2.compressEnabled = compressEnabled;}
+    public static boolean isSilentMode(){return silentMode;}
+    public static void setSilentMode(boolean silentMode){NeuralFloppyTool2_0_DT_snapchot2.silentMode = silentMode;}
+    public static void setDefaultColumn(String defaultColumn){NeuralFloppyTool2_0_DT_snapchot2.defaultColumn = defaultColumn;}
+    public static void setGameModeEnabled(boolean gameModeEnabled){NeuralFloppyTool2_0_DT_snapchot2.gameModeEnabled = gameModeEnabled;}
+    public static boolean isStreaming(){return streaming;}
+    public static void setStreaming(boolean streaming){NeuralFloppyTool2_0_DT_snapchot2.streaming = streaming;}
+    public static boolean isAutoSave(){return autoSave;}
+    public static void setAutoSave(boolean autoSave){NeuralFloppyTool2_0_DT_snapchot2.autoSave = autoSave;}
+    public static void setCurrentModel(String currentModel){NeuralFloppyTool2_0_DT_snapchot2.currentModel = currentModel;}
+    public static void setCurrentMode(Mode currentMode){NeuralFloppyTool2_0_DT_snapchot2.currentMode = currentMode;}
+    public static void setCurrentPersona(String currentPersona){NeuralFloppyTool2_0_DT_snapchot2.currentPersona = currentPersona;}
+    public static NeuralFloppyCore getCoreInstance(){return coreInstance;}
+    public static void setCoreInstance(NeuralFloppyCore coreInstance){NeuralFloppyTool2_0_DT_snapchot2.coreInstance=coreInstance;}
+    public static Map<String,List<Integer>> getWordIndex(){return wordIndex;}
+    public static void setWordIndex(Map<String,List<Integer>> wordIndex){NeuralFloppyTool2_0_DT_snapchot2.wordIndex=wordIndex;}
+    public static void setMessages(List<Message> messages){NeuralFloppyTool2_0_DT_snapchot2.messages=messages;}
+    public static BufferedReader getReader(){return reader;}
+    public static void setReader(BufferedReader reader) {NeuralFloppyTool2_0_DT_snapchot2.reader = reader;}
+    public static void setTemperature(double temperature) {NeuralFloppyTool2_0_DT_snapchot2.temperature = temperature;}
+    public static void setMaxTokens(int maxTokens) {NeuralFloppyTool2_0_DT_snapchot2.maxTokens = maxTokens;}
+    public static String getApiKey() {return API_KEY;}
+    public static void setApiKey(String apiKey) {API_KEY = apiKey;}
 }

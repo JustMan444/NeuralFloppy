@@ -59,7 +59,7 @@ public class TestCommandHandler {
 
         // 3. Эмбеддинг-модель
         boolean embOk = !NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.getVectors().isEmpty() || Files.exists(Path.of("data/embeddings.json"));
-        System.out.println("Эмбеддинги: " + (embOk ? "OK (" + NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.vectors.size() + " векторов)" : "НЕТ ДАННЫХ"));
+        System.out.println("Эмбеддинги: " + (embOk ? "OK (" + NeuralFloppyTool2_0_DT_snapchot2.EmbeddingEngine.getVectors().size() + " векторов)" : "НЕТ ДАННЫХ"));
 
         // 4. Память
         System.out.println("Активных сообщений: " + NeuralFloppyTool2_0_DT_snapchot2.getMessages().size());
